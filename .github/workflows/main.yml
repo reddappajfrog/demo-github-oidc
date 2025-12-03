@@ -1,4 +1,5 @@
-name: Build and Publish to JFrog Artifactory
+name: OIDC Integration with Artifactory (migration2)
+
 on:
   push:
     branches:
@@ -7,6 +8,14 @@ on:
     branches:
       - main
   workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  JF_URL: ${{ vars.ARTIFACTORY_URL }}
+
 jobs:
   build-and-publish:
     runs-on: ubuntu-latest
@@ -14,51 +23,50 @@ jobs:
       # Step 1: Check out the repository
       - name: Checkout code
         uses: actions/checkout@v3
+
       # Step 2: Set up Node.js environment
       - name: Set up Node.js
         uses: actions/setup-node@v3
         with:
           node-version: '16'
-      # Step 3: Set up JFrog CLI
+
+      # Step 3: Set up JFrog CLI with OIDC
       - name: Set up JFrog CLI
-        uses: jfrog/setup-jfrog-cli@v2
+        uses: jfrog/setup-jfrog-cli@v4
         with:
-          version: '2.73.2' # Updated version
-      # Step 6: Configure JFrog CLI (explicitly)
-      - name: Configure JFrog CLI
-        run: |
-          jf c add artifactory-server \
-            --url=${{ secrets.JF_URL }} \
-            --access-token=${{ secrets.JF_ACCESS_TOKEN }} \
-            --interactive=false
-      # Step 5: Configure npm to use JFrog Artifactory
+          oidc-provider-name: red-new
+          # Add oidc-audience if your Artifactory OIDC integration requires it
+
+      # Step 4: Configure npm to use JFrog Artifactory
       - name: Configure npm registry
         run: |
           jf npm-config \
             --repo-resolve=gaction-npm \
-            --repo-deploy=gaction-npm \
-            --server-id-resolve=artifactory-server \
-            --server-id-deploy=artifactory-server
-      # Step 4: Install dependencies
+            --repo-deploy=gaction-npm
+
+      # Step 5: Install dependencies
       - name: Install dependencies
         run: jf npm install
-      # Step 5: Run build
+
+      # Step 6: Build the project
       - name: Build the project
         run: jf npm run build
-      # Step X: Upload artifacts to GitHub
+
+      # Step 7: Upload build artifacts to GitHub
       - name: Upload build artifacts to GitHub
         uses: actions/upload-artifact@v4
         with:
           name: build-artifacts
-          path: dist/**/* # Path to the build artifacts      
-      # Step 7: Upload build output to Artifactory
+          path: dist/**/*
+
+      # Step 8: Upload build output to Artifactory
       - name: Upload build output to Artifactory
         run: |
           jf npm publish \
             --build-name=my-npm-build \
-            --build-number=${{ github.run_number }} \
-            --server-id=artifactory-server
-      # Step 8: Publish Build Info
+            --build-number=${{ github.run_number }}
+
+      # Step 9: Publish Build Info
       - name: Publish Build Info
         run: |
-          jf rt build-publish my-npm-build ${{ github.run_number }}  
+          jf rt build-publish my-npm-build ${{ github.run_number }}
